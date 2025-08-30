@@ -6,9 +6,9 @@ import unittest
 import numpy as np
 import torch
 from adaptive_bayesian_driver.models import (
-    RecursiveBayesianLearner, InferenceMode,
+    InferenceMode,
     SurpriseMeter, SurpriseType,
-    AdaptiveParticleFilter
+    AdaptiveParticleFilter, recursive_bayesian_learner
 )
 from adaptive_bayesian_driver.config import load_config
 
@@ -30,7 +30,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_gaussian_initialization(self):
         """Test Gaussian inference mode initialization."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.GAUSSIAN)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.GAUSSIAN)
 
         self.assertEqual(learner.inference_mode, InferenceMode.GAUSSIAN)
         self.assertEqual(learner.state_mean.shape, (4,))
@@ -38,7 +38,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_particle_initialization(self):
         """Test particle filter initialization."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.PARTICLE)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.PARTICLE)
 
         self.assertEqual(learner.inference_mode, InferenceMode.PARTICLE)
         self.assertEqual(learner.particles.shape, (100, 4))  # Default n_particles
@@ -46,7 +46,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_gaussian_prediction(self):
         """Test Gaussian prediction step."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.GAUSSIAN)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.GAUSSIAN)
 
         prediction = learner.predict()
 
@@ -56,7 +56,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_gaussian_update(self):
         """Test Gaussian update step."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.GAUSSIAN)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.GAUSSIAN)
 
         observation = np.array([1.0, 2.0])
         result = learner.update(observation)
@@ -67,7 +67,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_particle_update(self):
         """Test particle filter update step."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.PARTICLE)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.PARTICLE)
 
         observation = np.array([1.0, 2.0])
         result = learner.update(observation)
@@ -77,7 +77,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_decision_making(self):
         """Test decision making."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.GAUSSIAN)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.GAUSSIAN)
 
         observation = np.array([1.0, 2.0])
         decision = learner.make_decision(observation, ['left', 'right'])
@@ -88,7 +88,7 @@ class TestRecursiveBayesianLearner(unittest.TestCase):
 
     def test_reset(self):
         """Test reset functionality."""
-        learner = RecursiveBayesianLearner(self.config, InferenceMode.GAUSSIAN)
+        learner = recursive_bayesian_learner(self.config, InferenceMode.GAUSSIAN)
 
         # Process some data
         for _ in range(5):

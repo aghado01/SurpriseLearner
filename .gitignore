@@ -6,6 +6,7 @@ Microsoft/
 # .vscode/
 *.code-workspace
 
+.ignore/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
