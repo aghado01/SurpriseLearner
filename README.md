@@ -333,3 +333,30 @@ Dual-timescale Bayesian inference for perceptual decision-making
 Biological vision principles applied to artificial systems
 
 The connection to Helm.ai's technology philosophy stems from shared interests in uncertainty-aware perception, biological inspiration, and principled approaches to autonomous driving challenges.
+
+
+## 🤝 Collaboration & Contributing
+
+### How to Invite Collaborators
+Quick steps for repository owners:
+1. Go to [Settings → Collaborators and teams](https://github.com/aghado01/SurpriseLearner/settings/access)
+2. Click "Add people"
+3. Enter GitHub username or email
+4. Choose permission level (Read/Write/Maintain/Admin)
+5. Send invitation
+
+**📋 Quick Reference**: See [docs/INVITE_COLLABORATOR_QUICKREF.md](docs/INVITE_COLLABORATOR_QUICKREF.md)  
+**📖 Detailed Guide**: See [docs/COLLABORATION_GUIDE.md](docs/COLLABORATION_GUIDE.md)
+
+### For Contributors
+- **Getting Started**: Check [CONTRIBUTING.md](CONTRIBUTING.md) for development setup
+- **Coding Standards**: Follow guidelines in `.github/instructions/`
+- **Architecture**: Review the memory orchestration and adaptive Bayesian learning patterns
+- **Testing**: Run comprehensive test suites for both Python and PowerShell components
+
+### Project-Specific Collaboration
+This repository implements sophisticated AI-assisted development workflows with:
+- **Four-tier memory orchestration** (session/sequence/project/global)
+- **LC-NE inspired adaptive learning** with surprise detection
+- **PowerShell automation tools** for development acceleration
+- **CUDA-first PyTorch models** with CPU fallback support
