@@ -1,0 +1,12 @@
+# CI/CD Configuration
+# This file contains environment setup for CI/CD
+
+# Ensure we're using the correct Python path
+export PYTHONPATH="${PYTHONPATH}:."
+
+# Set up basic environment
+export TORCH_HOME=./torch_cache
+export CUDA_VISIBLE_DEVICES=""
+
+# Disable interactive backends for matplotlib
+export MPLBACKEND=Agg
