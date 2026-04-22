@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import numpy as np
 from typing import Dict, List, Tuple, Optional
-from .generator import Simple2LayerReLU
+from .simple_relu_generator import Simple2LayerReLU
 from .surprise_detector import SurpriseDetector
 
 class RecursiveBayesianLearner:
