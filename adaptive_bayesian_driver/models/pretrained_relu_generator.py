@@ -5,11 +5,11 @@ Provides a generator that is functional from day 1 without any training loop,
 using parametric oriented gratings as a prior over scene structure.
 """
 
+import logging
+
 import numpy as np
 import torch
 import torch.nn as nn
-from typing import Dict, Optional, Tuple
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +24,13 @@ class PretrainedReLUGenerator(nn.Module):
     - Compatible with Simple2LayerReLU interface for drop-in usage
     """
 
-    def __init__(self, latent_dim: int = 8, output_dim: int = 4096,
-                 hidden_dim: int = 32, scene_size: Tuple[int, int] = (64, 64)):
+    def __init__(
+        self,
+        latent_dim: int = 8,
+        output_dim: int = 4096,
+        hidden_dim: int = 32,
+        scene_size: tuple[int, int] = (64, 64),
+    ):
         """
         Initialize pretrained ReLU generator.
 
@@ -56,7 +61,7 @@ class PretrainedReLUGenerator(nn.Module):
     # Weight initialisation
     # ------------------------------------------------------------------
 
-    def _load_pretrained_weights(self) -> Tuple[np.ndarray, np.ndarray]:
+    def _load_pretrained_weights(self) -> tuple[np.ndarray, np.ndarray]:
         """
         Create hand-crafted weights based on basic oriented grating patterns.
 
@@ -70,12 +75,10 @@ class PretrainedReLUGenerator(nn.Module):
         # Encode orientation axes in W1
         for i in range(self.hidden_dim):
             angle = np.pi * i / self.hidden_dim
-            W1[i] = np.array([
-                np.cos(angle * (j + 1)) for j in range(self.latent_dim)
-            ])
+            W1[i] = np.array([np.cos(angle * (j + 1)) for j in range(self.latent_dim)])
 
         # Encode grating patterns in W2
-        y_coords, x_coords = np.meshgrid(np.arange(h), np.arange(w), indexing='ij')
+        y_coords, x_coords = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
         for i in range(self.hidden_dim):
             angle = np.pi * i / self.hidden_dim
             frequency = 0.15 + 0.05 * (i % 4)
@@ -90,8 +93,8 @@ class PretrainedReLUGenerator(nn.Module):
         with torch.no_grad():
             w1_t = torch.tensor(self.W1.T, dtype=torch.float32)
             w2_t = torch.tensor(self.W2.T, dtype=torch.float32)
-            self.network[0].weight.copy_(w1_t[:self.hidden_dim, :self.latent_dim])
-            self.network[2].weight.copy_(w2_t[:self.output_dim, :self.hidden_dim])
+            self.network[0].weight.copy_(w1_t[: self.hidden_dim, : self.latent_dim])
+            self.network[2].weight.copy_(w2_t[: self.output_dim, : self.hidden_dim])
 
     # ------------------------------------------------------------------
     # Generation
@@ -113,7 +116,7 @@ class PretrainedReLUGenerator(nn.Module):
             Flattened float32 array of shape (output_dim,).
         """
         h, w = self.scene_size
-        y, x = np.meshgrid(np.arange(h), np.arange(w), indexing='ij')
+        y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
         angle_rad = np.radians(orientation)
         x_rot = x * np.cos(angle_rad) + y * np.sin(angle_rad)
         grating = 0.5 + 0.3 * np.sin(2 * np.pi * 0.15 * x_rot)

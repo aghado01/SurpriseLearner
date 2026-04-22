@@ -8,7 +8,6 @@ __author__ = "Azriel Ghadooshahy"
 # Core system imports with robust error handling
 try:
     import torch
-    import numpy as np
 
     CUDA_AVAILABLE = torch.cuda.is_available()
     DEVICE = torch.device("cuda" if CUDA_AVAILABLE else "cpu")
@@ -38,5 +37,5 @@ __all__ = [
     "GPU_NAME",
     "load_config",
     "get_device",
-    "setup_cuda_environment"
+    "setup_cuda_environment",
 ]

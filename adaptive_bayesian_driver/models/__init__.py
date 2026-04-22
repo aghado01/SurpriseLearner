@@ -1,11 +1,31 @@
 """Models package for adaptive Bayesian driver."""
 
-from .base import BaseModel, GenerativeModel, Simple2LayerReLU, VariationalAutoencoder, ConvolutionalVAE, ParticleFilter
-from .simple_relu_generator import Simple2LayerReLU as Simple2LayerReLUGenerator
+from .base import (
+    BaseModel,
+    ConvolutionalVAE,
+    GenerativeModel,
+    ParticleFilter,
+    Simple2LayerReLU,
+    VariationalAutoencoder,
+)
 from .pretrained_relu_generator import PretrainedReLUGenerator
-from .recursive_bayesian_learner import RecursiveBayesianLearner
-from .surprise_detector import SurpriseDetector, SurpriseType, SurpriseMeter, AdaptiveSurpriseDetector
-from .utils_particle import AdaptiveParticleFilter, ContextAwareParticleFilter, BayesianParticleFilter
+from .recursive_bayesian_learner import (
+    InferenceMode,
+    RecursiveBayesianLearner,
+    recursive_bayesian_learner,
+)
+from .simple_relu_generator import Simple2LayerReLU as Simple2LayerReLUGenerator
+from .surprise_detector import (
+    AdaptiveSurpriseDetector,
+    SurpriseDetector,
+    SurpriseMeter,
+    SurpriseType,
+)
+from .utils_particle import (
+    AdaptiveParticleFilter,
+    BayesianParticleFilter,
+    ContextAwareParticleFilter,
+)
 
 __all__ = [
     "BaseModel",
@@ -17,6 +37,8 @@ __all__ = [
     "ParticleFilter",
     "PretrainedReLUGenerator",
     "RecursiveBayesianLearner",
+    "InferenceMode",
+    "recursive_bayesian_learner",
     "SurpriseDetector",
     "SurpriseType",
     "SurpriseMeter",
@@ -25,4 +47,3 @@ __all__ = [
     "ContextAwareParticleFilter",
     "BayesianParticleFilter",
 ]
-

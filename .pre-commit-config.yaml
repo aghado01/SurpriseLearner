@@ -46,8 +46,7 @@ repos:
         additional_dependencies: [
           types-PyYAML,
           types-tqdm,
-          types-pillow,
-          torch-stubs
+          types-pillow
         ]
         args: [--ignore-missing-imports, --python-version=3.11]
         exclude: ^(_chatbot/|tests/test_.*\.py|setup\.py)

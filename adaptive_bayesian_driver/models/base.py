@@ -6,12 +6,13 @@ Classes recovered: BaseModel, GenerativeModel, Simple2LayerReLU (VAE variant),
                    VariationalAutoencoder, ConvolutionalVAE, ParticleFilter.
 """
 
+import logging
+from typing import Any
+
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import numpy as np
-from typing import Dict, List, Optional, Tuple, Any
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class BaseModel(nn.Module):
     - Common forward / loss / tensor-move interface
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]):
         super().__init__()
         self.config = config
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -48,7 +49,7 @@ class GenerativeModel(BaseModel):
     Abstract generative model with encode / decode / reconstruct interface.
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]):
         super().__init__(config)
 
     def generate(self, z: torch.Tensor) -> torch.Tensor:
@@ -75,12 +76,13 @@ class Simple2LayerReLU(GenerativeModel):
     - Supports latent optimisation for reconstruction error computation
     """
 
-    def __init__(self, latent_dim: int = 8, output_dim: int = 4096,
-                 hidden_dim: int = 32):
-        config: Dict[str, Any] = {
-            'latent_dim': latent_dim,
-            'output_dim': output_dim,
-            'hidden_dim': hidden_dim,
+    def __init__(
+        self, latent_dim: int = 8, output_dim: int = 4096, hidden_dim: int = 32
+    ):
+        config: dict[str, Any] = {
+            "latent_dim": latent_dim,
+            "output_dim": output_dim,
+            "hidden_dim": hidden_dim,
         }
         super().__init__(config)
         self.latent_dim = latent_dim
@@ -121,12 +123,12 @@ class Simple2LayerReLU(GenerativeModel):
             recon = self.decode(z).view(x.shape)
             return torch.norm(x - recon).item()
 
-    def optimize_latent(self, target: torch.Tensor,
-                        n_steps: int = 50, lr: float = 0.1) -> torch.Tensor:
+    def optimize_latent(
+        self, target: torch.Tensor, n_steps: int = 50, lr: float = 0.1
+    ) -> torch.Tensor:
         """Optimise latent code to reconstruct target."""
         target_flat = target.flatten().detach()
-        z = torch.randn(1, self.latent_dim, requires_grad=True,
-                        device=self.device)
+        z = torch.randn(1, self.latent_dim, requires_grad=True, device=self.device)
         optimizer = torch.optim.Adam([z], lr=lr)
         for _ in range(n_steps):
             recon = self.forward(z).flatten()
@@ -151,11 +153,11 @@ class VariationalAutoencoder(GenerativeModel):
     - Latent codes as inputs to surprise detection
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]):
         super().__init__(config)
-        latent_dim = config['latent_dim']
-        input_dim = config['input_dim']
-        hidden_dim = config.get('hidden_dim', 128)
+        latent_dim = config["latent_dim"]
+        input_dim = config["input_dim"]
+        hidden_dim = config.get("hidden_dim", 128)
 
         self.encoder = nn.Sequential(
             nn.Linear(input_dim, hidden_dim),
@@ -171,7 +173,7 @@ class VariationalAutoencoder(GenerativeModel):
             nn.Sigmoid(),
         )
 
-    def encode(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:  # type: ignore[override]
+    def encode(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # type: ignore[override]
         """Encode input to latent distribution parameters."""
         h = self.encoder(x)
         return self.fc_mu(h), self.fc_logvar(h)
@@ -188,7 +190,9 @@ class VariationalAutoencoder(GenerativeModel):
         """Decode latent code to output."""
         return self.decoder(z)
 
-    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    def forward(
+        self, x: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Forward pass through VAE."""
         mu, logvar = self.encode(x)
         z = self.reparameterize(mu, logvar)
@@ -198,11 +202,15 @@ class VariationalAutoencoder(GenerativeModel):
         """Generate data from latent code."""
         return self.decode(z)
 
-    def compute_loss(self, output: torch.Tensor, target: torch.Tensor,
-                     mu: Optional[torch.Tensor] = None,
-                     logvar: Optional[torch.Tensor] = None) -> torch.Tensor:  # type: ignore[override]
+    def compute_loss(
+        self,
+        output: torch.Tensor,
+        target: torch.Tensor,
+        mu: torch.Tensor | None = None,
+        logvar: torch.Tensor | None = None,
+    ) -> torch.Tensor:  # type: ignore[override]
         """Compute VAE loss (reconstruction + KL divergence)."""
-        recon_loss = F.binary_cross_entropy(output, target, reduction='sum')
+        recon_loss = F.binary_cross_entropy(output, target, reduction="sum")
         if mu is not None and logvar is not None:
             kl_loss = -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp())
             return recon_loss + kl_loss
@@ -218,11 +226,11 @@ class ConvolutionalVAE(GenerativeModel):
     - Compatible with fork intersection scene images
     """
 
-    def __init__(self, config: Dict[str, Any]):
+    def __init__(self, config: dict[str, Any]):
         super().__init__(config)
-        self.latent_dim = config['latent_dim']
-        self.image_size = config.get('image_size', 64)
-        self.channels = config.get('channels', 1)
+        self.latent_dim = config["latent_dim"]
+        self.image_size = config.get("image_size", 64)
+        self.channels = config.get("channels", 1)
 
         # Encoder
         self.enc_conv = nn.Sequential(
@@ -249,7 +257,7 @@ class ConvolutionalVAE(GenerativeModel):
             nn.Sigmoid(),
         )
 
-    def encode(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:  # type: ignore[override]
+    def encode(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:  # type: ignore[override]
         """Encode input to latent distribution parameters."""
         h = self.enc_conv(x).flatten(1)
         return self.fc_mu(h), self.fc_logvar(h)
@@ -260,7 +268,9 @@ class ConvolutionalVAE(GenerativeModel):
         h = self.fc_dec(z).view(-1, 128, s, s)
         return self.dec_conv(h)
 
-    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    def forward(
+        self, x: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Forward pass through ConvVAE."""
         mu, logvar = self.encode(x)
         std = torch.exp(0.5 * logvar)
@@ -273,7 +283,7 @@ class ConvolutionalVAE(GenerativeModel):
 
     def compute_loss(self, output: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         """Compute reconstruction loss."""
-        return F.binary_cross_entropy(output, target, reduction='sum')
+        return F.binary_cross_entropy(output, target, reduction="sum")
 
 
 class ParticleFilter:
@@ -299,21 +309,22 @@ class ParticleFilter:
         self.particles = np.random.randn(n_particles, state_dim)
         self.weights = np.ones(n_particles) / n_particles
 
-    def predict(self, control_input: Optional[np.ndarray] = None) -> None:
+    def predict(self, control_input: np.ndarray | None = None) -> None:
         """Prediction step."""
         noise = np.random.randn(self.n_particles, self.state_dim) * 0.1
         self.particles = self.particles + noise
 
-    def update(self, observation: np.ndarray,
-               observation_model: Optional[Any] = None) -> None:
+    def update(
+        self, observation: np.ndarray, observation_model: Any | None = None
+    ) -> None:
         """Update step."""
         if observation_model is not None:
             predicted = observation_model(self.particles)
         else:
-            predicted = self.particles[:, :len(observation)]
+            predicted = self.particles[:, : len(observation)]
 
         diff = observation - predicted
-        log_likelihoods = -0.5 * np.sum(diff ** 2, axis=-1)
+        log_likelihoods = -0.5 * np.sum(diff**2, axis=-1)
         self.weights *= np.exp(log_likelihoods - log_likelihoods.max())
         weight_sum = self.weights.sum()
         if weight_sum > 0:
@@ -321,13 +332,15 @@ class ParticleFilter:
         else:
             self.weights = np.ones(self.n_particles) / self.n_particles
 
-        eff_n = 1.0 / (self.weights ** 2).sum()
+        eff_n = 1.0 / (self.weights**2).sum()
         if eff_n < self.n_particles / 2:
             self._resample()
 
     def _resample(self) -> None:
         """Resample particles based on weights."""
-        positions = (np.arange(self.n_particles) + np.random.uniform()) / self.n_particles
+        positions = (
+            np.arange(self.n_particles) + np.random.uniform()
+        ) / self.n_particles
         cumsum = np.cumsum(self.weights)
         indices = np.searchsorted(cumsum, positions)
         self.particles = self.particles[np.clip(indices, 0, self.n_particles - 1)]

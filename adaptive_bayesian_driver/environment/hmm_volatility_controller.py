@@ -8,16 +8,17 @@ the lower-level context-bias drift process.
 HMM volatility states → Context bias y(t) → Stimulus z(t) → Observations x(t,k)
 """
 
-import numpy as np
 import logging
-from typing import Dict, List, Optional, Tuple
 from enum import Enum
+
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
 
 class VolatilityRegime(Enum):
     """Volatility regime labels for the HMM states."""
+
     STABLE = "stable"
     MODERATE = "moderate"
     VOLATILE = "volatile"
@@ -32,9 +33,13 @@ class HMMVolatilityController:
              the current HMM regime.
     """
 
-    STATE_NAMES = [VolatilityRegime.STABLE, VolatilityRegime.MODERATE, VolatilityRegime.VOLATILE]
+    STATE_NAMES = [
+        VolatilityRegime.STABLE,
+        VolatilityRegime.MODERATE,
+        VolatilityRegime.VOLATILE,
+    ]
 
-    def __init__(self, config: Optional[Dict] = None):
+    def __init__(self, config: dict | None = None):
         """
         Initialize HMM volatility controller.
 
@@ -42,13 +47,13 @@ class HMMVolatilityController:
             config: Optional configuration dict with key ``n_hidden_states``.
         """
         self.config = config or {}
-        n_hidden_states = self.config.get('n_hidden_states', 3)
+        n_hidden_states = self.config.get("n_hidden_states", 3)
 
         # HMM states represent different volatility regimes
         self.volatility_states = {
-            'stable':   {'hazard_rate': 0.001, 'tau_drift': 50},
-            'moderate': {'hazard_rate': 0.005, 'tau_drift': 30},
-            'volatile': {'hazard_rate': 0.02,  'tau_drift': 10},
+            "stable": {"hazard_rate": 0.001, "tau_drift": 50},
+            "moderate": {"hazard_rate": 0.005, "tau_drift": 30},
+            "volatile": {"hazard_rate": 0.02, "tau_drift": 10},
         }
 
         # HMM transition matrix between volatility regimes
@@ -59,7 +64,7 @@ class HMMVolatilityController:
         self.current_bias = 0.5
         self.target_bias = 0.5
         self.step_count = 0
-        self.history: List[Dict] = []
+        self.history: list[dict] = []
 
         logger.info(
             "Initialized HMMVolatilityController with %d hidden states",
@@ -73,25 +78,29 @@ class HMMVolatilityController:
     def _init_transition_matrix(self, n: int) -> np.ndarray:
         """Initialize HMM transition matrix."""
         if n == 3:
-            return np.array([
-                [0.95, 0.04, 0.01],  # stable   → {stable, moderate, volatile}
-                [0.05, 0.90, 0.05],  # moderate → …
-                [0.10, 0.20, 0.70],  # volatile → …
-            ])
+            return np.array(
+                [
+                    [0.95, 0.04, 0.01],  # stable   → {stable, moderate, volatile}
+                    [0.05, 0.90, 0.05],  # moderate → …
+                    [0.10, 0.20, 0.70],  # volatile → …
+                ]
+            )
         # Generic: high self-transition probability
         T = np.full((n, n), 0.05 / max(n - 1, 1))
         np.fill_diagonal(T, 0.95)
         T /= T.sum(axis=1, keepdims=True)
         return T
 
-    def _init_emission_params(self, n: int) -> List[Dict]:
+    def _init_emission_params(self, n: int) -> list[dict]:
         """Initialize emission parameters for each hidden state."""
         params = []
         for i in range(n):
-            params.append({
-                'mean': i / max(n - 1, 1),   # 0 = stable, 1 = volatile
-                'std':  0.1,
-            })
+            params.append(
+                {
+                    "mean": i / max(n - 1, 1),  # 0 = stable, 1 = volatile
+                    "std": 0.1,
+                }
+            )
         return params
 
     # ------------------------------------------------------------------
@@ -114,12 +123,14 @@ class HMMVolatilityController:
         self.step_count += 1
 
         state_name = self.STATE_NAMES[self.current_volatility_state].value
-        self.history.append({
-            'step': self.step_count,
-            'volatility_state': state_name,
-            'current_bias': self.current_bias,
-            'target_bias': self.target_bias,
-        })
+        self.history.append(
+            {
+                "step": self.step_count,
+                "volatility_state": state_name,
+                "current_bias": self.current_bias,
+                "target_bias": self.target_bias,
+            }
+        )
         return self.current_bias
 
     # Alias used by VolatilityController-style callers
@@ -130,16 +141,14 @@ class HMMVolatilityController:
     def _update_hidden_state(self, surprise_signal: float) -> None:
         """Update hidden state based on transition probabilities."""
         probs = self.transition_matrix[self.current_volatility_state]
-        self.current_volatility_state = int(
-            np.random.choice(len(probs), p=probs)
-        )
+        self.current_volatility_state = int(np.random.choice(len(probs), p=probs))
 
     def _evolve_bias(self) -> None:
         """Drift current bias toward target bias using regime parameters."""
         state_key = self.STATE_NAMES[self.current_volatility_state].value
         params = self.volatility_states[state_key]
-        hazard_rate = params['hazard_rate']
-        tau_drift = params['tau_drift']
+        hazard_rate = params["hazard_rate"]
+        tau_drift = params["tau_drift"]
 
         # Occasional target switches driven by hazard rate
         if np.random.random() < hazard_rate:
@@ -162,19 +171,19 @@ class HMMVolatilityController:
         """Get current volatility regime label."""
         return self.STATE_NAMES[self.current_volatility_state].value
 
-    def get_statistics(self) -> Dict:
+    def get_statistics(self) -> dict:
         """Get statistics about volatility behaviour."""
         if not self.history:
             return {}
-        regimes = [h['volatility_state'] for h in self.history]
-        biases = [h['current_bias'] for h in self.history]
+        regimes = [h["volatility_state"] for h in self.history]
+        biases = [h["current_bias"] for h in self.history]
         return {
-            'mean_bias': float(np.mean(biases)),
-            'bias_std': float(np.std(biases)),
-            'regime_counts': {
+            "mean_bias": float(np.mean(biases)),
+            "bias_std": float(np.std(biases)),
+            "regime_counts": {
                 r.value: regimes.count(r.value) for r in VolatilityRegime
             },
-            'total_steps': self.step_count,
+            "total_steps": self.step_count,
         }
 
     def reset(self) -> None:
