@@ -1,10 +1,11 @@
 """Advanced GPU device management for CUDA-first ML development."""
 
-import torch
+import logging
 import platform
 import sys
-from typing import Dict, Any, Optional
-import logging
+from typing import Any
+
+import torch
 
 logger = logging.getLogger(__name__)
 
@@ -20,20 +21,20 @@ def get_device(prefer_cuda: bool = True) -> torch.device:
         PyTorch device optimized for current hardware
     """
     if prefer_cuda and torch.cuda.is_available():
-        device = torch.device('cuda')
+        device = torch.device("cuda")
         logger.info(f"Using CUDA device: {torch.cuda.get_device_name()}")
         return device
-    elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
-        device = torch.device('mps')
+    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        device = torch.device("mps")
         logger.info("Using Apple Silicon MPS device")
         return device
     else:
-        device = torch.device('cpu')
+        device = torch.device("cpu")
         logger.info("Using CPU device")
         return device
 
 
-def setup_cuda_environment() -> Dict[str, Any]:
+def setup_cuda_environment() -> dict[str, Any]:
     """
     Comprehensive CUDA environment setup and diagnostics.
 
@@ -41,39 +42,43 @@ def setup_cuda_environment() -> Dict[str, Any]:
         Complete device information dictionary
     """
     device_info = {
-        'cuda_available': torch.cuda.is_available(),
-        'cuda_version': torch.version.cuda,
-        'cudnn_version': (torch.backends.cudnn.version()
-                          if torch.backends.cudnn.is_available() else None),
-        'device_count': (torch.cuda.device_count()
-                         if torch.cuda.is_available() else 0),
-        'devices': []
+        "cuda_available": torch.cuda.is_available(),
+        "cuda_version": torch.version.cuda,
+        "cudnn_version": (
+            torch.backends.cudnn.version()
+            if torch.backends.cudnn.is_available()
+            else None
+        ),
+        "device_count": (torch.cuda.device_count() if torch.cuda.is_available() else 0),
+        "devices": [],
     }
 
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
             device_props = torch.cuda.get_device_properties(i)
             major_minor = f"{device_props.major}.{device_props.minor}"
-            device_info['devices'].append({
-                'index': i,
-                'name': device_props.name,
-                'total_memory': device_props.total_memory,
-                'memory_allocated': torch.cuda.memory_allocated(i),
-                'memory_reserved': torch.cuda.memory_reserved(i),
-                'compute_capability': major_minor
-            })
+            device_info["devices"].append(
+                {
+                    "index": i,
+                    "name": device_props.name,
+                    "total_memory": device_props.total_memory,
+                    "memory_allocated": torch.cuda.memory_allocated(i),
+                    "memory_reserved": torch.cuda.memory_reserved(i),
+                    "compute_capability": major_minor,
+                }
+            )
 
         # Set memory allocation strategy for better performance
         torch.cuda.empty_cache()
-        if hasattr(torch.cuda, 'set_per_process_memory_fraction'):
+        if hasattr(torch.cuda, "set_per_process_memory_fraction"):
             torch.cuda.set_per_process_memory_fraction(0.8)
 
     # Add system information
-    device_info['system'] = {
-        'platform': platform.platform(),
-        'python_version': sys.version,
-        'torch_version': torch.__version__,
-        'cpu_count': torch.get_num_threads()
+    device_info["system"] = {
+        "platform": platform.platform(),
+        "python_version": sys.version,
+        "torch_version": torch.__version__,
+        "cpu_count": torch.get_num_threads(),
     }
 
     return device_info
@@ -103,9 +108,9 @@ def get_device_info() -> str:
         Device information string
     """
     device = get_device()
-    if device.type == 'cuda':
+    if device.type == "cuda":
         return f"CUDA device: {torch.cuda.get_device_name()}"
-    elif device.type == 'mps':
+    elif device.type == "mps":
         return "Apple Silicon MPS device"
     else:
         return "CPU device"

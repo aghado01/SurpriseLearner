@@ -1,9 +1,10 @@
 import numpy as np
 
+
 class TimeVaryingBiasEnvironment:
     def __init__(self):
         self.current_bias = 0.5  # initialize as unbiased
-        self.target_bias = 0.5   # Current target bias
+        self.target_bias = 0.5  # Current target bias
         self.tau_volatility = 50  # Time constant for bias evolution
         self.hazard_rate = 0.02  # Probability of bias target change per trial
 

@@ -1,164 +1,413 @@
+"""
+Scene renderer for generating driving scenarios.
+
+Creates simple 64x64 fork intersection scenes with oriented bars and danger signs.
+"""
+
+import logging
+
 import numpy as np
 import torch
-import torch.nn.functional as F
-from typing import Dict, Tuple, List
-from .volatility_controller import VolatilityController
+from PIL import Image
+
+logger = logging.getLogger(__name__)
+
 
 class SceneRenderer:
     """
-    Generates continuous fork intersection scenes with danger avoidance task.
-    Key Features:
-    - Yellow background = danger sign (apply avoidance rule)
-    - White background = safe (follow bar direction)
-    - Time-varying left/right bias with smooth transitions
-    - Transitions driven by hidden volatility p in [-80,80]
-    - Oriented bars with controllable difficulty
+    Renders driving scenes with fork intersections and oriented bars.
+
+    Creates simple sprite-based scenes for testing adaptive learning algorithms.
     """
 
-    def __init__(self, config: Dict):
+    def __init__(self, config: dict):
+        """
+        Initialize scene renderer.
+
+        Args:
+            config: Configuration dictionary
+        """
         self.config = config
-        self.volatility = VolatilityController(**config['volatility_parameters'])
+        self.scene_size = config["visual_parameters"]["scene_size"]
+        self.safe_color = config["visual_parameters"]["safe_background_color"]
+        self.danger_color = config["visual_parameters"]["danger_background_color"]
 
-        # Visual parameters
-        self.scene_size = config['visual_parameters']['scene_size']
-        self.orientations = config['visual_parameters']['orientations']  # [45, 135] degrees
-        self.difficulties = config['visual_parameters']['difficulties']
-        self.danger_color = torch.tensor(config['visual_parameters']['danger_color'])
-        self.safe_color = torch.tensor(config['visual_parameters']['safe_color'])
+        # Scene parameters
+        self.bar_width = 4
+        self.bar_length = 20
+        self.intersection_width = 8
 
-        # Task parameters
-        self.danger_prob = config['task_parameters']['danger_probability']
+        logger.info(f"Initialized SceneRenderer with scene_size={self.scene_size}")
 
-    def generate_continuous_sequence(self, length: int) -> Dict:
-        """Generate continuous sequence of fork intersection scenes"""
+    def render_scene(self, scene_params: dict) -> tuple[np.ndarray, dict]:
+        """
+        Render a single scene based on parameters.
+
+        Args:
+            scene_params: Dictionary containing scene parameters
+
+        Returns:
+            Tuple of (rendered_scene, metadata)
+        """
+        # Extract parameters
+        has_danger = scene_params.get("has_danger", False)
+        orientation_angle = scene_params.get("orientation_angle", 0)
+        difficulty = scene_params.get("difficulty", 0.0)
+        correct_direction = scene_params.get("correct_direction", "right")
+
+        # Create base scene
+        scene = self._create_base_scene(has_danger)
+
+        # Add fork intersection
+        scene = self._add_fork_intersection(scene)
+
+        # Add oriented bar
+        scene = self._add_oriented_bar(scene, orientation_angle)
+
+        # Add difficulty (noise, occlusion)
+        if difficulty > 0:
+            scene = self._add_difficulty(scene, difficulty)
+
+        # Convert to tensor
+        scene_tensor = torch.tensor(scene, dtype=torch.float32).unsqueeze(0)
+
+        # Normalize to [0, 1]
+        scene_tensor = scene_tensor / 255.0
+
+        # Metadata
+        metadata = {
+            "has_danger": has_danger,
+            "orientation_angle": orientation_angle,
+            "difficulty": difficulty,
+            "correct_direction": correct_direction,
+            "scene_size": self.scene_size,
+        }
+
+        return scene_tensor, metadata
+
+    def _create_base_scene(self, has_danger: bool) -> np.ndarray:
+        """Create base scene with background color."""
+        scene = np.zeros((self.scene_size[0], self.scene_size[1], 3), dtype=np.uint8)
+
+        if has_danger:
+            # Yellow background for danger
+            scene[:, :] = self.danger_color
+        else:
+            # Gray background for safe
+            scene[:, :] = self.safe_color
+
+        return scene
+
+    def _add_fork_intersection(self, scene: np.ndarray) -> np.ndarray:
+        """Add fork intersection to scene."""
+        h, w = scene.shape[:2]
+        center_x, center_y = w // 2, h // 2
+
+        # Main road (vertical)
+        road_width = self.intersection_width
+        x_start = center_x - road_width // 2
+        x_end = center_x + road_width // 2
+
+        # Darker color for roads
+        road_color = [30, 30, 30]
+        scene[center_y - h // 4 : center_y + h // 4, x_start:x_end] = road_color
+
+        # Fork branches (diagonal)
+        branch_length = h // 4
+        branch_width = road_width // 2
+
+        # Left branch
+        for i in range(branch_length):
+            y = center_y + i
+            x_left = center_x - i // 2
+            x_right = x_left + branch_width
+            if 0 <= y < h and 0 <= x_left < w and 0 <= x_right < w:
+                scene[y, x_left:x_right] = road_color
+
+        # Right branch
+        for i in range(branch_length):
+            y = center_y + i
+            x_left = center_x + i // 2
+            x_right = x_left + branch_width
+            if 0 <= y < h and 0 <= x_left < w and 0 <= x_right < w:
+                scene[y, x_left:x_right] = road_color
+
+        return scene
+
+    def _add_oriented_bar(self, scene: np.ndarray, angle: float) -> np.ndarray:
+        """Add oriented bar indicating direction."""
+        h, w = scene.shape[:2]
+        center_x, center_y = w // 2, h // 2 - 10  # Slightly above center
+
+        # Create oriented bar
+        bar_color = [255, 255, 255]  # White bar
+
+        # Simple line based on angle
+        if -45 <= angle <= 45:  # Horizontal-ish
+            # Horizontal bar
+            x_start = center_x - self.bar_length // 2
+            x_end = center_x + self.bar_length // 2
+            y_start = center_y - self.bar_width // 2
+            y_end = center_y + self.bar_width // 2
+
+            scene[y_start:y_end, x_start:x_end] = bar_color
+
+        elif angle > 45 or angle < -45:  # Vertical-ish
+            # Vertical bar
+            x_start = center_x - self.bar_width // 2
+            x_end = center_x + self.bar_width // 2
+            y_start = center_y - self.bar_length // 2
+            y_end = center_y + self.bar_length // 2
+
+            scene[y_start:y_end, x_start:x_end] = bar_color
+
+        return scene
+
+    def _add_difficulty(self, scene: np.ndarray, difficulty: float) -> np.ndarray:
+        """Add difficulty through noise and occlusion."""
+        # Add Gaussian noise
+        noise_std = difficulty * 30  # Scale noise with difficulty
+        noise = np.random.normal(0, noise_std, scene.shape).astype(np.int16)
+        scene = scene.astype(np.int16) + noise
+        scene = np.clip(scene, 0, 255).astype(np.uint8)
+
+        # Add occlusion
+        if difficulty > 0.5:
+            occlusion_size = int(difficulty * 20)
+            h, w = scene.shape[:2]
+
+            # Random occlusion location
+            top = np.random.randint(0, h - occlusion_size)
+            left = np.random.randint(0, w - occlusion_size)
+
+            # Black occlusion
+            scene[top : top + occlusion_size, left : left + occlusion_size] = [0, 0, 0]
+
+        return scene
+
+    def render_scene_batch(
+        self, scene_params_list: list[dict]
+    ) -> tuple[torch.Tensor, list[dict]]:
+        """
+        Render a batch of scenes.
+
+        Args:
+            scene_params_list: List of scene parameter dictionaries
+
+        Returns:
+            Tuple of (batch_tensor, metadata_list)
+        """
         scenes = []
-        metadata = []
+        metadata_list = []
 
-        for step in range(length):
-            # Update time-varying bias
-            current_bias = self.volatility.update_step()
+        for params in scene_params_list:
+            scene, metadata = self.render_scene(params)
+            scenes.append(scene)
+            metadata_list.append(metadata)
 
-            # Generate scene components
-            scene_data = self._generate_scene_parameters(current_bias)
-            scene_image = self._render_fork_scene(scene_data)
+        # Stack into batch
+        batch_tensor = torch.stack(scenes, dim=0)
 
-            scenes.append(scene_image)
-            metadata.append(scene_data)
+        return batch_tensor, metadata_list
 
-        return {
-            'scenes': torch.stack(scenes),
-            'metadata': metadata,
-            'bias_history': self.volatility.history
-        }
+    def create_scene_sequence(
+        self, n_scenes: int, bias: float, danger_probability: float = 0.8
+    ) -> tuple[torch.Tensor, list[dict]]:
+        """
+        Create a sequence of scenes with specified bias.
 
-    def _generate_scene_parameters(self, current_bias: float) -> Dict:
-        """Generate parameters for single scene"""
-        # Sample cue direction based on current bias
-        left_cue = np.random.random() < current_bias
+        Args:
+            n_scenes: Number of scenes to generate
+            bias: Directional bias (0=left, 1=right)
+            danger_probability: Probability of danger background
 
-        # Sample danger sign presence
-        danger_present = np.random.random() < self.danger_prob
+        Returns:
+            Tuple of (scene_sequence, metadata_list)
+        """
+        scene_params_list = []
 
-        # Sample bar difficulty
-        difficulty_idx = np.random.choice(len(self.difficulties))
-        difficulty = self.difficulties[difficulty_idx]
+        for _ in range(n_scenes):
+            # Determine if scene has danger
+            has_danger = np.random.random() < danger_probability
 
-        # Determine correct action (avoidance rule)
-        if danger_present:
-            # Danger + left cue → turn right, danger + right cue → turn left
-            correct_action = 'right' if left_cue else 'left'
+            # Determine correct direction based on bias
+            if np.random.random() < bias:
+                correct_direction = "right"
+                orientation_angle = np.random.uniform(-30, 30)  # Right-leaning
+            else:
+                correct_direction = "left"
+                orientation_angle = np.random.uniform(60, 120)  # Left-leaning
+
+            # Random difficulty
+            difficulty = np.random.uniform(0.0, 0.5)
+
+            params = {
+                "has_danger": has_danger,
+                "orientation_angle": orientation_angle,
+                "difficulty": difficulty,
+                "correct_direction": correct_direction,
+            }
+
+            scene_params_list.append(params)
+
+        return self.render_scene_batch(scene_params_list)
+
+    def visualize_scene(
+        self, scene_tensor: torch.Tensor, save_path: str = None
+    ) -> np.ndarray:
+        """
+        Visualize a scene tensor.
+
+        Args:
+            scene_tensor: Scene tensor to visualize
+            save_path: Optional path to save image
+
+        Returns:
+            Scene as numpy array
+        """
+        # Convert tensor to numpy
+        if scene_tensor.dim() == 4:
+            scene_tensor = scene_tensor[0]  # Take first in batch
+
+        scene_np = scene_tensor.squeeze().numpy()
+
+        # Convert to uint8
+        scene_np = (scene_np * 255).astype(np.uint8)
+
+        # Convert to PIL Image if needed
+        if save_path:
+            if scene_np.ndim == 3:
+                image = Image.fromarray(scene_np)
+            else:
+                image = Image.fromarray(scene_np, mode="L")
+            image.save(save_path)
+
+        return scene_np
+
+
+class MNISTSceneRenderer:
+    """
+    MNIST-based scene renderer for initial testing.
+    """
+
+    def __init__(self, config: dict):
+        """Initialize MNIST scene renderer."""
+        self.config = config
+        self.scene_size = config["visual_parameters"]["scene_size"]
+
+        # Try to load MNIST data
+        try:
+            from torchvision import datasets, transforms
+
+            self.transform = transforms.Compose(
+                [transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081,))]
+            )
+
+            # Load MNIST dataset
+            self.dataset = datasets.MNIST(
+                root="./data", train=True, download=True, transform=self.transform
+            )
+
+            # Separate low and high digits
+            self.low_indices = [
+                i for i, (_, label) in enumerate(self.dataset) if label < 5
+            ]
+            self.high_indices = [
+                i for i, (_, label) in enumerate(self.dataset) if label >= 5
+            ]
+
+            logger.info("Loaded MNIST dataset for scene rendering")
+
+        except Exception as e:
+            logger.warning(f"Could not load MNIST: {e}")
+            self.dataset = None
+
+    def render_mnist_scene(self, scene_params: dict) -> tuple[torch.Tensor, dict]:
+        """
+        Render MNIST-based scene.
+
+        Args:
+            scene_params: Scene parameters
+
+        Returns:
+            Tuple of (scene_tensor, metadata)
+        """
+        if self.dataset is None:
+            # Fallback to dummy scene
+            scene = torch.zeros(1, self.scene_size[0], self.scene_size[1])
+            metadata = {"is_high": False, "digit": 0}
+            return scene, metadata
+
+        # Get parameters
+        bias = scene_params.get("bias", 0.5)
+        difficulty = scene_params.get("difficulty", 0.0)
+
+        # Select high or low digit based on bias
+        if np.random.random() < bias:
+            idx = np.random.choice(self.high_indices)
+            is_high = True
         else:
-            # Safe: follow cue direction
-            correct_action = 'left' if left_cue else 'right'
+            idx = np.random.choice(self.low_indices)
+            is_high = False
 
-        return {
-            'left_cue': left_cue,
-            'danger_present': danger_present,
-            'difficulty': difficulty,
-            'difficulty_idx': difficulty_idx,
-            'correct_action': correct_action,
-            'current_bias': current_bias,
-            'scene_type': 'danger' if danger_present else 'safe'
-        }
+        # Get image and label
+        image, label = self.dataset[idx]
 
-    def _render_fork_scene(self, scene_data: Dict) -> torch.Tensor:
-        """Render fork intersection with oriented bars and background color"""
-        h, w = self.scene_size
-        scene = torch.zeros((h, w))
+        # Add difficulty
+        if difficulty > 0:
+            image = self._add_mnist_difficulty(image, difficulty)
 
-        # Set background color based on danger
-        if scene_data['danger_present']:
-            background_intensity = 0.8  # Yellow (bright)
-        else:
-            background_intensity = 0.4  # Gray (neutral)
+        # Resize to target size if needed
+        if image.shape[-1] != self.scene_size[0]:
+            import torch.nn.functional as F
 
-        scene.fill_(background_intensity)
+            image = F.interpolate(
+                image.unsqueeze(0),
+                size=self.scene_size,
+                mode="bilinear",
+                align_corners=False,
+            ).squeeze(0)
 
-        # Draw fork intersection geometry
-        scene = self._draw_fork_intersection(scene)
+        metadata = {"is_high": is_high, "digit": int(label), "difficulty": difficulty}
 
-        # Add oriented bars with difficulty-dependent noise
-        scene = self._draw_oriented_bars(scene, scene_data)
+        return image, metadata
 
-        return scene
+    def _add_mnist_difficulty(
+        self, image: torch.Tensor, difficulty: float
+    ) -> torch.Tensor:
+        """Add difficulty to MNIST image."""
+        # Add noise
+        noise = torch.randn_like(image) * difficulty * 0.5
+        image = image + noise
 
-    def _draw_fork_intersection(self, scene: torch.Tensor) -> torch.Tensor:
-        """Draw basic Y-shaped fork intersection"""
-        h, w = scene.shape
-        center_x, center_y = w // 2, h // 2
+        # Add occlusion
+        if difficulty > 0.5:
+            occlusion_size = int(difficulty * 10)
+            h, w = image.shape[-2:]
 
-        # Main stem (bottom vertical)
-        scene[center_y:h-5, center_x-2:center_x+2] = 0.1
+            top = np.random.randint(0, h - occlusion_size)
+            left = np.random.randint(0, w - occlusion_size)
 
-        # Left fork (upper left diagonal)
-        for i in range(center_y):
-            offset = int((center_y - i) * 0.5)
-            if center_x - offset >= 0:
-                scene[i, max(0, center_x-offset-1):center_x-offset+1] = 0.1
+            image[..., top : top + occlusion_size, left : left + occlusion_size] = 0
 
-        # Right fork (upper right diagonal)
-        for i in range(center_y):
-            offset = int((center_y - i) * 0.5)
-            if center_x + offset < w:
-                scene[i, center_x+offset-1:min(w, center_x+offset+1)] = 0.1
+        return torch.clamp(image, 0, 1)
 
-        return scene
+    def create_mnist_sequence(
+        self, n_scenes: int, bias: float
+    ) -> tuple[torch.Tensor, list[dict]]:
+        """Create sequence of MNIST scenes."""
+        scenes = []
+        metadata_list = []
 
-    def _draw_oriented_bars(self, scene: torch.Tensor, scene_data: Dict) -> torch.Tensor:
-        """Draw oriented gratings indicating turn direction"""
-        h, w = scene.shape
-        center_x, center_y = w // 2, h // 2
+        for _ in range(n_scenes):
+            difficulty = np.random.uniform(0.0, 0.3)
+            params = {"bias": bias, "difficulty": difficulty}
 
-        # Determine bar orientation
-        if scene_data['left_cue']:
-            base_orientation = self.orientations[0]  # 45 degrees (left-pointing)
-        else:
-            base_orientation = self.orientations[1]  # 135 degrees (right-pointing)
+            scene, metadata = self.render_mnist_scene(params)
+            scenes.append(scene)
+            metadata_list.append(metadata)
 
-        # Add difficulty-dependent noise
-        noise_std = scene_data['difficulty'] * 15  # degrees
-        actual_orientation = base_orientation + np.random.normal(0, noise_std)
+        # Stack into batch
+        batch_tensor = torch.stack(scenes, dim=0)
 
-        # Generate oriented grating pattern
-        bar_size = 16
-        y_coords, x_coords = torch.meshgrid(
-            torch.arange(bar_size), torch.arange(bar_size), indexing='ij'
-        )
-
-        # Rotate coordinates
-        angle_rad = np.radians(actual_orientation)
-        x_rot = x_coords * np.cos(angle_rad) + y_coords * np.sin(angle_rad)
-
-        # Create grating
-        frequency = 0.3
-        grating = 0.5 + 0.3 * torch.sin(2 * np.pi * frequency * x_rot)
-
-        # Place in center of intersection
-        y_start = center_y - bar_size // 2
-        y_end = y_start + bar_size
-        x_start = center_x - bar_size // 2
-        x_end = x_start + bar_size
-
-        scene[y_start:y_end, x_start:x_end] = grating
-
-        return scene
+        return batch_tensor, metadata_list

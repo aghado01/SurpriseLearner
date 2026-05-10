@@ -1,7 +1,7 @@
+import numpy as np
 import torch
 import torch.nn as nn
-import numpy as np
-from typing import Tuple
+
 
 class Simple2LayerReLU(nn.Module):
     """
@@ -11,8 +11,9 @@ class Simple2LayerReLU(nn.Module):
     pre-trained on basic oriented grating patterns.
     """
 
-    def __init__(self, latent_dim: int = 8, output_dim: int = 4096,
-                 hidden_dim: int = 32):
+    def __init__(
+        self, latent_dim: int = 8, output_dim: int = 4096, hidden_dim: int = 32
+    ):
         super().__init__()
         self.latent_dim = latent_dim
         self.output_dim = output_dim
@@ -21,7 +22,7 @@ class Simple2LayerReLU(nn.Module):
             nn.Linear(latent_dim, hidden_dim),
             nn.ReLU(),
             nn.Linear(hidden_dim, output_dim),
-            nn.Sigmoid()
+            nn.Sigmoid(),
         )
 
         # Initialize for grating generation
@@ -44,7 +45,7 @@ class Simple2LayerReLU(nn.Module):
             # Random grating parameters
             orientation = np.random.choice([45, 135]) + np.random.normal(0, 10)
             frequency = 0.2 + np.random.uniform(-0.1, 0.1)
-            phase = np.random.uniform(0, 2*np.pi)
+            phase = np.random.uniform(0, 2 * np.pi)
 
             # Generate pattern
             pattern = self._create_grating(64, 64, orientation, frequency, phase)
@@ -74,10 +75,11 @@ class Simple2LayerReLU(nn.Module):
             if epoch % 20 == 0:
                 print(f"Epoch {epoch}, Loss: {loss.item():.4f}")
 
-    def _create_grating(self, h: int, w: int, orientation: float,
-                       frequency: float, phase: float) -> torch.Tensor:
+    def _create_grating(
+        self, h: int, w: int, orientation: float, frequency: float, phase: float
+    ) -> torch.Tensor:
         """Create oriented grating pattern"""
-        y, x = torch.meshgrid(torch.arange(h), torch.arange(w), indexing='ij')
+        y, x = torch.meshgrid(torch.arange(h), torch.arange(w), indexing="ij")
 
         # Rotate coordinates
         angle_rad = np.radians(orientation)
@@ -88,8 +90,9 @@ class Simple2LayerReLU(nn.Module):
 
         return grating
 
-    def optimize_latent(self, target_scene: torch.Tensor,
-                       n_steps: int = 50, lr: float = 0.1) -> torch.Tensor:
+    def optimize_latent(
+        self, target_scene: torch.Tensor, n_steps: int = 50, lr: float = 0.1
+    ) -> torch.Tensor:
         """Optimize latent code to reconstruct target scene"""
         target_flat = target_scene.flatten()
 
@@ -97,7 +100,7 @@ class Simple2LayerReLU(nn.Module):
         z_opt = torch.randn(1, self.latent_dim, requires_grad=True)
         optimizer = torch.optim.Adam([z_opt], lr=lr)
 
-        for step in range(n_steps):
+        for _ in range(n_steps):
             reconstruction = self.forward(z_opt).flatten()
             loss = nn.MSELoss()(reconstruction, target_flat)
 

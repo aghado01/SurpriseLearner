@@ -1,0 +1,10 @@
+class NaiveBayesianLearner:
+    def __init__(self):
+        # Uniform context beliefs
+        self.context_beliefs = np.ones(n_contexts) / n_contexts
+        
+        # Neutral directional bias
+        self.directional_bias = 0.5
+        
+        # Uninformed generator weights
+        self.generator.initialize_random()
