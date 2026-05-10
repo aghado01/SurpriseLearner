@@ -5,11 +5,11 @@ Test suite for environment components.
 import unittest
 import numpy as np
 import torch
-from adaptive_bayesian_driver.environment import (
+from src.environment import (
     VolatilityController, VolatilityRegime,
     SceneRenderer, TaskHMM, TaskState
 )
-from adaptive_bayesian_driver.config import load_config
+from src.config import load_config
 
 class TestVolatilityController(unittest.TestCase):
     """Test VolatilityController functionality."""

@@ -5,12 +5,12 @@ Test suite for recursive Bayesian learning components.
 import unittest
 import numpy as np
 import torch
-from adaptive_bayesian_driver.models import (
+from src.models import (
     InferenceMode,
     SurpriseMeter, SurpriseType,
     AdaptiveParticleFilter, recursive_bayesian_learner
 )
-from adaptive_bayesian_driver.config import load_config
+from src.config import load_config
 
 class TestRecursiveBayesianLearner(unittest.TestCase):
     """Test RecursiveBayesianLearner functionality."""
