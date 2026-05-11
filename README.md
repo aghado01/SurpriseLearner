@@ -1,335 +1,182 @@
-Adaptive Bayesian Driver: Bridging Neuroscience and Computer Vision
-Project Overview
-Adaptive Bayesian Driver is a demonstration project that bridges biological uncertainty modeling principles from neuroscience to computer vision applications in autonomous driving. This work translates dual-timescale uncertainty encoding from the locus coeruleus-norepinephrine (LC-NE) system into geometric priors for neural network perception, directly connecting to Helm.ai's Deep Teaching methodology.
+# Surprise Learner: Coupled Phasic-Tonic Bayesian Model — Formal Specification
 
-Core Innovation: From Biological Vision to Artificial Perception
-This project demonstrates how biological uncertainty processing can inform artificial vision systems through:
+## Overview
 
-Dual-Timescale Uncertainty Modeling
-Based on my COSYNE 2014 research, this implementation captures uncertainty at two distinct temporal scales:
+The Surprise Learner is a hierarchical Bayesian model of adaptive perceptual decision-making under non-stationary task conditions. It couples two timescales of inference — within-trial perceptual accumulation (fast/phasic) and across-trial context belief updating (slow/tonic) — through a bidirectional interface in which the tonic context belief simultaneously biases the starting point and the decision threshold of the phasic accumulator. This coupling is not a design choice imposed on the model; it is a structural consequence of deriving both perceptual parameters from the same hierarchical belief state.
 
-Within-trial uncertainty: Real-time confidence in individual predictions
+The model is explicitly **not** a standard adaptive Bayesian classifier, a particle filter with learned weights, or a reinforcement learning agent. It is a generative probabilistic model of how hierarchical uncertainty propagates across time in a dynamic environment, and how that uncertainty produces emergent exploration/exploitation behavior without any explicit policy over those states.
 
-Across-trial uncertainty: Contextual adaptation based on environmental volatility
+---
 
-Geometric Priors in Latent Space
-Moving beyond traditional classification, we implement:
+## Generative Structure
 
-Uncertainty-aware latent representations that encode geometric structure
+### The Environment
 
-Bayesian neural layers for principled uncertainty quantification
+The environment has three levels of structure, operating at distinct timescales:
 
-Adaptive learning dynamics modulated by confidence estimates
-# Adaptive Bayesian Driver: From Neuroscience to Autonomous Driving
+- **Slow (context):** A hidden context variable \(y(t) \in \{1, \ldots, H\}\) governs the probability distribution over outcomes. Context evolves across trials according to a near-identity transition matrix with self-transition probability \(\tau \approx 1\), making covert context switches rare but possible.
 
-## 🎯 Current Implementation Status
+- **Medium (stimulus identity):** A stimulus \(z(t) \in \{1, \ldots, 7\}\) is drawn on each trial from the context-conditional distribution \(P(z_t \mid y_t)\). The stimulus determines the true direction \(d(t) \in \{L, R\}\) with probability \(P(d_t \mid z_t)\), and sets the perceptual difficulty \(\eta(z_t)\).
 
-### ✅ Phase 1: Proof of Concept (In Progress)
-- **MNIST uncertainty classifier** with LC-NE inspired dual-timescale dynamics
-- **Intel compute optimization** for 8-core development system
-- **Geometric priors** in latent space using manifold learning
-- **Professional UQ evaluation** using UNIQUE + NIST frameworks
+- **Fast (observations):** Within a trial, a sequence of noisy binary observations \(x_t(k) \in \{0, 1\}\) is emitted by a Bernoulli process parametrized by \(\eta(z_t)\):
 
-### 🔮 Phase 2: CARLA Simulation (DESIGNED)
-- Multi-modal sensor fusion architecture
-- Real-time uncertainty propagation
-- Safety-critical decision making framework
-- Integration with Helm.ai Deep Teaching methodology
+\[P(x_t(k) \mid z_t) = \eta(z_t)^{x_t(k)} \cdot (1 - \eta(z_t))^{1 - x_t(k)}\]
 
-### 🏭 Phase 3: Production Deployment (PLANNED)
-- Edge optimization for vehicle compute platforms
-- ISO 26262 safety compliance
-- Fleet-scale monitoring and validation
-- Continuous learning from real-world driving data
+where \(\eta\) indexes a psychometric function over stimulus discriminability. Values of \(\eta\) near 0.5 produce maximally ambiguous observations; values near 0 or 1 produce highly informative ones.
 
-## 🚀 Quick Start (Current Demo)
+---
 
-Technical Architecture
-Minimum Viable Demo: MNIST Uncertainty Classification
-text
-adaptive_bayesian_driver/
-├── models/
-│   ├── uncertainty_cnn.py      # Bayesian CNN with Monte Carlo Dropout
-│   ├── geometric_prior.py      # Latent space constraints
-│   └── dual_timescale.py       # LC-NE inspired uncertainty dynamics
-├── experiments/
-│   └── mnist_demo.ipynb        # Interactive demonstration notebook
-├── utils/
-│   ├── uncertainty_metrics.py  # KL divergence, Mahalanobis distance
-│   └── visualization.py        # Uncertainty evolution plots
-└── config/
-    └── experiment_config.yaml  # Hyperparameters and settings
-Key Components
-1. Uncertainty-Aware CNN Architecture
-Monte Carlo Dropout for epistemic uncertainty estimation
+## The Observer's Inference Problem
 
-Bayesian layers for aleatoric uncertainty quantification
+The observer does not have access to \(y(t)\), \(z(t)\), or \(d(t)\). It must infer all three from the stream of within-trial observations \(x_t(k)\) and trial-outcome feedback \(R_t \in \{L, R\}\). The model maintains two explicit belief states, one at each timescale, and couples them at the trial boundary.
 
-Confidence-based learning rate adaptation
+---
 
-2. Biological Inspiration Integration
-LC-NE dual-timescale dynamics applied to prediction confidence
+## Level 1 — Context Belief (Tonic Timescale)
 
-Contextual priors that adapt based on prediction history
+The observer maintains a belief distribution over context \(B(y(t)) = P(y_t \mid R_1, \ldots, R_t)\). This is updated once per trial, after feedback is received, via Bayes' rule with HMM prediction:
 
-Exploration/exploitation balance informed by uncertainty estimates
+\[B(y(t)) \propto P(R_t \mid y_t) \cdot \sum_{y'} P(y_t \mid y') \cdot B(y(t-1))\] \[(1)\]
 
-3. Geometric Latent Space
-VAE-style encoding with geometric constraints
+where:
 
-Manifold learning for structured uncertainty representation
+- \(P(R_t \mid y_t)\) is the likelihood of the observed outcome under each context — the context-conditional outcome probability, marginalized over stimulus identity
+- \(\sum_{y'} P(y_t \mid y') \cdot B(y(t-1))\) is the one-step HMM prediction, which slightly diffuses the belief according to the transition matrix
 
-Physics-informed priors for autonomous driving relevance
+The tonic NE signal is defined as:
 
-Connection to Helm.ai's Technology Stack
-Deep Teaching Methodology Alignment
-This project directly connects to Helm.ai's core principles:
+\[\text{TonicNE}(t) = 1 - \max_y B(y(t))\] \[(2)\]
 
-Unsupervised Learning: Geometric priors enable learning without extensive labeled data
+This is identically the complement of the MAP context probability — equivalently, a monotone function of the entropy of \(B(y(t))\). It is high when context is uncertain and low when the observer is confident about the current regime. This formulation follows Yu & Dayan (2005) in spirit but is derived from a full HMM posterior rather than a two-state model.
 
-Generative Priors: Latent space structure encodes environmental understanding
+---
 
-Non-convex Optimization: Bayesian inference provides guarantees in complex landscapes
+## Level 2 — Perceptual Decision-Making (Phasic Timescale)
 
-Autonomous Driving Applications
-The MNIST demo serves as proof-of-concept for:
+### Trial-Onset Prior (Top-Down Directional Bias)
 
-Multi-modal sensor fusion (extending to LIDAR, camera, radar)
+At the onset of each trial, before any within-trial observations are accumulated, the observer initializes its directional belief by marginalizing the context belief over stimulus-to-direction mappings:
 
-Real-time uncertainty quantification for safety-critical decisions
+\[B_0(d) = \sum_y P(d \mid y) \cdot B(y(t-1))\] \[(3)\]
 
-Adaptive perception in changing environmental conditions
+This is the **starting point** of the within-trial evidence accumulator. It encodes the directional prediction of the current context belief — if the context strongly predicts rightward outcomes, \(B_0(d=R)\) will be substantially above 0.5. The accumulator therefore begins off-center, biased toward the contextually expected direction.
 
-Unique Value Proposition
-Biological Systems Perspective
-Unlike traditional CS/ML approaches, this work brings:
+### Within-Trial Belief Accumulation
 
-Systems neuroscience insights into adaptive behavior
+Given starting point \(B_0(d)\), the observer updates its directional belief sequentially over within-trial observations \(k = 1, 2, \ldots\) :
 
-Cybernetics principles for feedback-driven learning
+\[B(d \mid x_t(1:k)) \propto P(x_t(k) \mid d) \cdot B(d \mid x_t(1:k-1))\] \[(4)\]
 
-Dual-timescale modeling from computational neuroscience
+where the likelihood \(P(x_t(k) \mid d)\) is computed by marginalizing over stimulus identity under the observer's current knowledge of \(P(z \mid d)\). This is a recursive Bayesian update — equivalent to a Bayesian drift-diffusion process in which each observation nudges the belief in proportion to its diagnosticity.
 
-Research-to-Application Bridge
-Theoretical foundation: Bayesian inference and uncertainty encoding
+### Decision Threshold (Top-Down Tonic Modulation)
 
-Practical implementation: PyTorch-based neural networks
+The accumulation terminates when the directional belief exits the interval \([\theta(t), 1 - \theta(t)]\):
 
-Industrial relevance: Autonomous driving safety and perception
+\[\text{decide when} \quad B(d=L \mid x_t(1:k)) \notin (\theta(t),\ 1 - \theta(t))\] \[(5)\]
 
-Future Roadmap
-Phase 1: MNIST Proof-of-Concept ✅
- Uncertainty-aware classification
+The threshold \(\theta(t)\) is modulated by the tonic NE signal at the start of trial \(t\):
 
- Geometric latent space implementation
+\[\theta(t) = \frac{1}{2} - \left(1 - \text{TonicNE}(t-1)\right) \cdot \Delta\theta\] \[(6)\]
 
- Biological dynamics integration
+where \(\Delta\theta \in (0, 0.5)\) is a scaling parameter controlling the maximum threshold width. When \(\text{TonicNE}\) is low (confident context), \(\theta(t)\) is small — the bounds are wide, the accumulator must reach extreme probability before stopping, and the decision is well-informed. When \(\text{TonicNE}\) is high (uncertain context), \(\theta(t)\) approaches 0.5 — the bounds collapse, the accumulator stops early on weak evidence, and the decision is near-random.
 
-Phase 2: Computer Vision Extension 🔄
- CARLA simulation environment integration
+This is the **threshold effect** of tonic NE: not a directional signal, but a non-directional temperature that modulates how much evidence the perceptual layer demands before committing.
 
- Multi-modal sensor fusion architecture
+### Decision and Reaction Time
 
- Real-time perception pipeline
+The observer's choice is the direction with higher belief at stopping time \(K\):
 
-Phase 3: Production Deployment 🔮
- Hardware-agnostic implementation
+\[\hat{d}(t) = \arg\max_d \; B(d \mid x_t(1:K))\]
 
- Edge computing optimization
+The reaction time is \(\text{RT}(t) = K\), the number of within-trial observations accumulated before threshold crossing.
 
- Vehicle platform integration
+---
 
-Technical Implementation Notes
-Mathematical Foundation
-python
-# Dual-timescale uncertainty update (inspired by LC-NE dynamics)
-within_trial_uncertainty = monte_carlo_dropout(model, x)
-across_trial_uncertainty = bayesian_update(prior_context, prediction_history)
-combined_uncertainty = geometric_prior_fusion(within_trial, across_trial)
-Key Dependencies
-PyTorch: Neural network implementation and training
+## The Bidirectional Coupling
 
-NumPy: Mathematical operations and array handling
+The context belief \(B(y(t-1))\) exerts two distinct, separable influences on the perceptual layer at each trial onset:
 
-SciPy: Statistical distributions and optimization
+| Effect | Mechanism | Axis | Driven by |
+|---|---|---|---|
+| Directional bias | Shifts starting point \(B_0(d)\) toward contextually expected direction | X-axis (starting position) | Mean of \(B(y)\) via \(P(d \mid y)\) |
+| Evidence demand | Sets threshold width \(\theta(t)\); wide when confident, narrow when uncertain | Y-axis (decision boundary) | Entropy of \(B(y)\) via \(\text{TonicNE}\) |
 
-Matplotlib/Seaborn: Uncertainty visualization
+Both effects derive from the same belief state. No separate signals are required. The mean of \(B(y)\) carries the directional prediction; the concentration (max probability, equivalently entropy) carries the confidence-as-temperature signal. These are orthogonal properties of the same distribution.
 
-Installation & Usage
-bash
-# Clone repository
-git clone https://github.com/yourusername/adaptive-bayesian-driver.git
-cd adaptive-bayesian-driver
+---
 
-# Install dependencies
-pip install -r requirements.txt
+## Emergent Exploration / Exploitation
 
-# Run MNIST demonstration
-jupyter notebook experiments/mnist_demo.ipynb
-Research Background
-This project builds on my published work in computational neuroscience, specifically:
+The model produces explore/exploit behavior as a **structural consequence** of the coupled beliefs, not as an explicit policy. No epsilon-greedy rule, UCB bonus, or softmax temperature parameter is imposed from outside.
 
-Contextual uncertainty modeling in primate locus coeruleus
+### Exploitation Regime
 
-Dual-timescale Bayesian inference for perceptual decision-making
+When \(B(y)\) is concentrated on the correct context:
 
-Biological vision principles applied to artificial systems
+- \(\text{TonicNE}\) is low → threshold is wide → full evidence accumulation → high decision accuracy
+- \(B_0(d)\) is biased toward the correct direction → accumulator starts with a head start → fast decisions (short RT)
+- Feedback is consistent with context prediction → \(B(y)\) remains concentrated → regime is self-reinforcing
 
-The connection to Helm.ai's technology philosophy stems from shared interests in uncertainty-aware perception, biological inspiration, and principled approaches to autonomous driving challenges.
+### Exploration Regime
 
+After a covert context switch, outcomes begin contradicting the prior \(B_0(d)\):
 
-Adaptive Bayesian Driver: Bridging Neuroscience and Computer Vision
-Project Overview
-Adaptive Bayesian Driver is a demonstration project that bridges biological uncertainty modeling principles from neuroscience to computer vision applications in autonomous driving. This work translates dual-timescale uncertainty encoding from the locus coeruleus-norepinephrine (LC-NE) system into geometric priors for neural network perception, directly connecting to Helm.ai's Deep Teaching methodology.
+- Surprising feedback updates \(B(y)\) away from the old context → entropy rises → \(\text{TonicNE}\) increases
+- Rising \(\text{TonicNE}\) collapses \(\theta(t)\) → accumulator stops earlier → decisions made on less evidence → accuracy drops
+- Near-random decisions sample a wider range of outcomes → some outcomes are consistent with the new context
+- These outcomes gradually shift \(B(y)\) toward the new regime → entropy falls → \(\text{TonicNE}\) decreases → threshold widens again
+- Exploitation in the new context resumes
 
-Core Innovation: From Biological Vision to Artificial Perception
-This project demonstrates how biological uncertainty processing can inform artificial vision systems through:
+This produces a characteristic **dip-and-recovery** accuracy curve following each covert context switch. The dip is fast (tonic uncertainty rises quickly from a burst of surprising outcomes) and the recovery is gradual (random sampling is an inefficient way to acquire the new context). The asymmetry between descent and recovery rate is a specific model prediction that is consistent with the empirical LC-NE literature.
 
-Dual-Timescale Uncertainty Modeling
-Based on my COSYNE 2014 research, this implementation captures uncertainty at two distinct temporal scales:
+### The Self-Regulating Property
 
-Within-trial uncertainty: Real-time confidence in individual predictions
+The KL divergence between the final within-trial posterior and the trial-onset prior:
 
-Across-trial uncertainty: Contextual adaptation based on environmental volatility
+\[\text{Surprise}(t) = \text{KL}\!\left(B(d \mid x_t(1:K)) \;\|\; B_0(d)\right)\] \[(7)\]
 
-Geometric Priors in Latent Space
-Moving beyond traditional classification, we implement:
+is the phasic signal that drives the Eq. (1) context update. However, under high \(\text{TonicNE}\), the threshold collapse means the posterior \(B(d \mid x_t(1:K))\) does not travel far from \(B_0(d)\) — so the KL surprise is suppressed. This creates a natural damping: as tonic uncertainty rises, the phasic signal weakens, preventing runaway context belief erosion. The system has an equilibrium uncertainty level set by the environmental parameters \(\tau\) (context switch rate) and \(\eta\) (observation informativeness), not by any tuned hyperparameter.
 
-Uncertainty-aware latent representations that encode geometric structure
+---
 
-Bayesian neural layers for principled uncertainty quantification
+## Key Distinctions from Related Models
 
-Adaptive learning dynamics modulated by confidence estimates
+| Property | Surprise Learner | Standard Hierarchical Bayes | RL / Bayesian RL |
+|---|---|---|---|
+| Explore/exploit mechanism | Emergent from belief entropy | Not addressed | Explicit policy (UCB, ε-greedy) |
+| Tonic signal | Non-directional temperature on decision threshold | N/A | N/A |
+| Phasic signal | KL divergence of within-trial posterior from prior | Prediction error (scalar) | Reward prediction error |
+| Perceptual bias | Starting-point shift from context mean | Not modeled at perceptual level | Not modeled |
+| Coupling direction | Bidirectional: context → percept, percept → context | Typically unidirectional (bottom-up) | N/A |
+| Self-stabilization | KL suppression under high tonic NE | Not present | Not present |
 
-Technical Architecture
-Minimum Viable Demo: MNIST Uncertainty Classification
-text
-adaptive_bayesian_driver/
-├── models/
-│   ├── uncertainty_cnn.py      # Bayesian CNN with Monte Carlo Dropout
-│   ├── geometric_prior.py      # Latent space constraints
-│   └── dual_timescale.py       # LC-NE inspired uncertainty dynamics
-├── experiments/
-│   └── mnist_demo.ipynb        # Interactive demonstration notebook
-├── utils/
-│   ├── uncertainty_metrics.py  # KL divergence, Mahalanobis distance
-│   └── visualization.py        # Uncertainty evolution plots
-└── config/
-    └── experiment_config.yaml  # Hyperparameters and settings
-Key Components
-1. Uncertainty-Aware CNN Architecture
-Monte Carlo Dropout for epistemic uncertainty estimation
+---
 
-Bayesian layers for aleatoric uncertainty quantification
+## Interface Contract Between Layers
 
-Confidence-based learning rate adaptation
+At each trial boundary, the context layer passes a `TrialOnsetSignal` to the perceptual layer:
 
-2. Biological Inspiration Integration
-LC-NE dual-timescale dynamics applied to prediction confidence
+- **`starting_point`** \(= B_0(d)\): a 2-vector summing to 1, derived from Eq. (3). Sets the initial position of the within-trial accumulator.
+- **`threshold`** \(= \theta(t)\): a scalar in \((0, 0.5)\), derived from Eq. (6). Sets the decision boundary width.
 
-Contextual priors that adapt based on prediction history
+At trial end, the perceptual layer returns to the context layer:
 
-Exploration/exploitation balance informed by uncertainty estimates
+- **`choice`** \(= \hat{d}(t)\): the committed decision
+- **`RT`** \(= K\): number of observations accumulated
+- **`final_posterior`** \(= B(d \mid x_t(1:K))\): the terminal within-trial belief, used to compute phasic surprise via Eq. (7)
 
-3. Geometric Latent Space
-VAE-style encoding with geometric constraints
+The phasic surprise from Eq. (7) gates the magnitude of the Eq. (1) context update. All coupling between timescales passes through this interface. Neither layer has direct access to the other's internal state.
 
-Manifold learning for structured uncertainty representation
+---
 
-Physics-informed priors for autonomous driving relevance
+## Parameters
 
-Connection to Helm.ai's Technology Stack
-Deep Teaching Methodology Alignment
-This project directly connects to Helm.ai's core principles:
+| Parameter | Symbol | Role |
+|---|---|---|
+| Context self-transition probability | \(\tau\) | Controls how rarely the context switches; sets equilibrium exploration rate |
+| Psychometric difficulty | \(\eta(z)\) | Per-stimulus observation informativeness |
+| Fixed threshold (baseline) | \(\Delta\theta\) | Maximum threshold width under full confidence |
+| Number of contexts | \(H\) | Dimensionality of context belief |
+| Initial context belief | \(B(y(0))\) | Prior over contexts at trial 1 |
 
-Unsupervised Learning: Geometric priors enable learning without extensive labeled data
-
-Generative Priors: Latent space structure encodes environmental understanding
-
-Non-convex Optimization: Bayesian inference provides guarantees in complex landscapes
-
-Autonomous Driving Applications
-The MNIST demo serves as proof-of-concept for:
-
-Multi-modal sensor fusion (extending to LIDAR, camera, radar)
-
-Real-time uncertainty quantification for safety-critical decisions
-
-Adaptive perception in changing environmental conditions
-
-Unique Value Proposition
-Biological Systems Perspective
-Unlike traditional CS/ML approaches, this work brings:
-
-Systems neuroscience insights into adaptive behavior
-
-Cybernetics principles for feedback-driven learning
-
-Dual-timescale modeling from computational neuroscience
-
-Research-to-Application Bridge
-Theoretical foundation: Bayesian inference and uncertainty encoding
-
-Practical implementation: PyTorch-based neural networks
-
-Industrial relevance: Autonomous driving safety and perception
-
-Future Roadmap
-Phase 1: MNIST Proof-of-Concept ✅
- Uncertainty-aware classification
-
- Geometric latent space implementation
-
- Biological dynamics integration
-
-Phase 2: Computer Vision Extension 🔄
- CARLA simulation environment integration
-
- Multi-modal sensor fusion architecture
-
- Real-time perception pipeline
-
-Phase 3: Production Deployment 🔮
- Hardware-agnostic implementation
-
- Edge computing optimization
-
- Vehicle platform integration
-
-Technical Implementation Notes
-Mathematical Foundation
-python
-# Dual-timescale uncertainty update (inspired by LC-NE dynamics)
-within_trial_uncertainty = monte_carlo_dropout(model, x)
-across_trial_uncertainty = bayesian_update(prior_context, prediction_history)
-combined_uncertainty = geometric_prior_fusion(within_trial, across_trial)
-Key Dependencies
-PyTorch: Neural network implementation and training
-
-NumPy: Mathematical operations and array handling
-
-SciPy: Statistical distributions and optimization
-
-Matplotlib/Seaborn: Uncertainty visualization
-
-Installation & Usage
-bash
-# Clone repository
-git clone https://github.com/yourusername/adaptive-bayesian-driver.git
-cd adaptive-bayesian-driver
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run MNIST demonstration
-jupyter notebook experiments/mnist_demo.ipynb
-Research Background
-This project builds on my published work in computational neuroscience, specifically:
-
-Contextual uncertainty modeling in primate locus coeruleus
-
-Dual-timescale Bayesian inference for perceptual decision-making
-
-Biological vision principles applied to artificial systems
-
-The connection to Helm.ai's technology philosophy stems from shared interests in uncertainty-aware perception, biological inspiration, and principled approaches to autonomous driving challenges.
